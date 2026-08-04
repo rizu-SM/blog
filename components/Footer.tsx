@@ -46,7 +46,7 @@ export default function Footer() {
             {siteMetadata.author} · © {new Date().getFullYear()}
           </div>
           <Link
-            href="https://rabbyhasan.com.bd/"
+            href="https://portfolio-final-mu-ten.vercel.app/"
             className="text-[var(--color-fg)] hover:text-[var(--color-accent-strong)]"
           >
             Portfolio
