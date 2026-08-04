@@ -38,7 +38,7 @@ const Header = () => {
                 <Logo className="h-7 w-7" />
               </div>
               <p className="truncate text-sm font-semibold tracking-[-0.02em] text-[var(--color-fg)] sm:text-base">
-                Hamroun Sami&apos;s Engineering journal
+                Sami &apos;s Lab
               </p>
             </div>
           </Link>
