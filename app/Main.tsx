@@ -50,9 +50,9 @@ export default function Home({ posts }: { posts: Post[] }) {
               </h1>
 
               <p className="mx-auto mt-4 max-w-2xl text-base leading-8 text-[var(--color-muted)] sm:text-[1.05rem]">
-                A collection of CTF writeups, web security research, backend development insights, and
-                technical notes as I explore cybersecurity through hands-on learning and real-world
-                practice.
+                A collection of CTF writeups, web security research, backend development insights,
+                and technical notes as I explore cybersecurity through hands-on learning and
+                real-world practice.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
