@@ -6,25 +6,25 @@ The website is fully static—posts are written in **MDX** and generated at buil
 
 ## Features
 
-* ✍️ Write articles using **MDX**
-* 🔒 Cybersecurity-focused blog and CTF writeups
-* 🏷️ Tag-based organization
-* 📚 Dedicated **Work** section for security concepts, research, and authored CTF challenges
-* 🌙 Dark & Light mode
-* 📱 Responsive design
-* ⚡ Static site generation with Next.js
-* 🎨 Tailwind CSS styling
-* 📖 Syntax highlighting for code blocks
-* 📊 Reading time estimation
+- ✍️ Write articles using **MDX**
+- 🔒 Cybersecurity-focused blog and CTF writeups
+- 🏷️ Tag-based organization
+- 📚 Dedicated **Work** section for security concepts, research, and authored CTF challenges
+- 🌙 Dark & Light mode
+- 📱 Responsive design
+- ⚡ Static site generation with Next.js
+- 🎨 Tailwind CSS styling
+- 📖 Syntax highlighting for code blocks
+- 📊 Reading time estimation
 
 ## Tech Stack
 
-* Next.js 13
-* React 18
-* Tailwind CSS
-* Contentlayer
-* MDX
-* Pliny
+- Next.js 13
+- React 18
+- Tailwind CSS
+- Contentlayer
+- MDX
+- Pliny
 
 ## Project Structure
 
@@ -74,30 +74,30 @@ Place your articles inside the content directory (according to the existing proj
 
 Before deploying, update:
 
-* `data/siteMetadata.js`
+- `data/siteMetadata.js`
 
-  * Site title
-  * Description
-  * Author information
-  * Social links
-  * SEO metadata
+  - Site title
+  - Description
+  - Author information
+  - Social links
+  - SEO metadata
 
 You can also customize:
 
-* Navigation links
-* Theme and colors
-* Homepage sections
-* About page
-* Blog layouts
+- Navigation links
+- Theme and colors
+- Homepage sections
+- About page
+- Blog layouts
 
 ## Deployment
 
 The project can be deployed on any platform supporting Next.js, including:
 
-* Vercel (recommended)
-* Netlify
-* Cloudflare Pages
-* Self-hosted Node.js server
+- Vercel (recommended)
+- Netlify
+- Cloudflare Pages
+- Self-hosted Node.js server
 
 ## Acknowledgements
 
