@@ -45,3 +45,7 @@ yarn-error.log*
 
 # Contentlayer
 .contentlayer
+
+
+data/blog/jwt-exploit-introduction.mdx
+data/blog/test.md

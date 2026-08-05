@@ -39,10 +39,12 @@ export default function BlogImage({ src, alt, width, height, className, ...rest 
 
     // Collect all clickable blog images in the container (exclude lightbox itself)
     const allWrappers = Array.from(container.querySelectorAll<HTMLSpanElement>('.blog-img-wrapper'))
-    const images = allWrappers.map((wrapper) => {
-      const img = wrapper.querySelector('img')
-      return { src: img?.src ?? '', alt: img?.alt ?? undefined }
-    }).filter((img) => img.src)
+    const images = allWrappers
+      .map((wrapper) => {
+        const img = wrapper.querySelector('img')
+        return { src: img?.src ?? '', alt: img?.alt ?? undefined }
+      })
+      .filter((img) => img.src)
 
     // Find index of the clicked image
     const clickedWrapper = wrapperRef.current
@@ -55,8 +57,14 @@ export default function BlogImage({ src, alt, width, height, className, ...rest 
   const hasSize = width && height
 
   return (
-    <span ref={wrapperRef} className="blog-img-wrapper" role="button" tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleClick() }}
+    <span
+      ref={wrapperRef}
+      className="blog-img-wrapper"
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') handleClick()
+      }}
       onClick={handleClick}
     >
       {hasSize ? (
@@ -100,4 +108,3 @@ export default function BlogImage({ src, alt, width, height, className, ...rest 
     </span>
   )
 }
-

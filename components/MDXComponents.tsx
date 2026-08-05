@@ -14,5 +14,3 @@ export const components: MDXComponents = {
   a: CustomLink,
   pre: Pre,
 }
-
-

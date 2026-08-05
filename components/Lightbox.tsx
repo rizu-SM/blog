@@ -1,13 +1,6 @@
 'use client'
 
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -142,6 +135,12 @@ function LightboxModal({ images, index, onClose, onNavigate }: ModalProps) {
     if (e.target === overlayRef.current) handleClose()
   }
 
+  function handleOverlayKeyDown(e: React.KeyboardEvent) {
+    if (e.target === overlayRef.current && (e.key === 'Escape' || e.key === 'Enter')) {
+      handleClose()
+    }
+  }
+
   const imgSlideStyle: React.CSSProperties =
     slideDir === 'right'
       ? { opacity: 0, transform: 'translateX(-24px) scale(0.97)' }
@@ -150,6 +149,7 @@ function LightboxModal({ images, index, onClose, onNavigate }: ModalProps) {
         : {}
 
   return createPortal(
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
       ref={overlayRef}
       className="lightbox-overlay"
@@ -157,7 +157,9 @@ function LightboxModal({ images, index, onClose, onNavigate }: ModalProps) {
       role="dialog"
       aria-modal="true"
       aria-label={current.alt || 'Image viewer'}
+      tabIndex={-1}
       onClick={handleOverlayClick}
+      onKeyDown={handleOverlayKeyDown}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -202,12 +204,7 @@ function LightboxModal({ images, index, onClose, onNavigate }: ModalProps) {
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={current.src}
-          alt={current.alt || ''}
-          className="lightbox-img"
-          draggable={false}
-        />
+        <img src={current.src} alt={current.alt || ''} className="lightbox-img" draggable={false} />
         {current.alt && <p className="lightbox-caption">{current.alt}</p>}
       </div>
 
