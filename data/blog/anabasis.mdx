@@ -1,4 +1,4 @@
-﻿---
+---
 title: 'Anabasis — SSRF via URL Userinfo Confusion'
 description: 'Exploiting a URL parsing mismatch to bypass an SSRF filter and access internal services.'
 date: '2026-08-04'
@@ -12,8 +12,6 @@ tags:
 ---
 
 # Anabasis — SSRF via URL Userinfo Confusion
-
-## Challenge Information
 
 | Field              | Value                                                                                                        |
 | ------------------ | ------------------------------------------------------------------------------------------------------------ |
@@ -31,15 +29,13 @@ Anabasis is a URL preview service that fetches user-supplied URLs on the server 
 
 ---
 
-## Architecture Overview
+## Reconnaissance
 
 Quick rundown before we get into it: you give Anabasis a URL, it fetches it server-side, and it's supposed to block you if you try to reach anything internal. Bypass the block, reach the internal service, get the flag. That's the whole game.
 
 ![Anabasis Architecture](/static/images/writeups/anabasis/architecture.png)
 
 Figure 1 – Application architecture.
-
-## Initial Reconnaissance
 
 The page explains itself right away: it's a URL Preview Service — give it a link, it fetches it, shows you what's there. Simple enough. The main endpoint's right there too:
 
@@ -90,7 +86,7 @@ The application successfully retrieved the contents of **Example Domain** and re
 
 ---
 
-## Identifying the Attack Surface
+## Finding the Vulnerability
 
 So now I had two things: user input reaches an HTTP client, and there's a metadata service sitting on `127.0.0.1:8081`. Obvious next move — try to hit localhost directly.
 
@@ -134,7 +130,9 @@ PortSwigger describes a technique known as **URL Userinfo Confusion**, where eve
 
 If the application's validation only looked at the first host-looking value (`example.com`), while the HTTP client followed the URL specification and connected to the actual host (`127.0.0.1`), then this could be the parser mismatch I was looking for.
 
-## Bypassing the Filter
+---
+
+## Exploitation
 
 After finding the `@` hint and reading PortSwigger's explanation of URL userinfo, I decided to test whether the application validated the URL differently from the HTTP client.
 
@@ -150,10 +148,6 @@ BOOM , The response revealed two interesting endpoints:
 
 - `/metadata`
 - `/admin/flag`
-
----
-
-## Exploring the Internal Endpoints
 
 The first endpoint I tested was `/admin/flag`, hoping it would directly return the flag.
 
@@ -178,6 +172,8 @@ The server accepted the token and returned the flag:
 itc{4_c0v3r_f0r_4_h1gh3r_f0rm}
 ```
 
+---
+
 ## Why the Bypass Works
 
 ![exploit](/static/images/writeups/anabasis/explain.png)
@@ -199,7 +195,4 @@ To prevent this class of vulnerability:
 - Validate the final resolved IP address instead of relying on string matching or IP denylists.
 - Avoid exposing internal infrastructure details through public endpoints such as `/status`.
 
-## References
-
-- PortSwigger — Server-Side Request Forgery (SSRF)
-- RFC 3986 — Uniform Resource Identifier (URI): Generic Syntax
+> **References:** PortSwigger — Server-Side Request Forgery (SSRF) · RFC 3986 — Uniform Resource Identifier (URI): Generic Syntax
