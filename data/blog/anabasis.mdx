@@ -1,0 +1,205 @@
+﻿---
+title: 'Anabasis — SSRF via URL Userinfo Confusion'
+description: 'Exploiting a URL parsing mismatch to bypass an SSRF filter and access internal services.'
+date: '2026-08-04'
+category: 'Web'
+ctf: 'ITC Blida'
+points: 450
+difficulty: 'Medium'
+tags:
+  - Web
+  - SSRF
+---
+
+# Anabasis — SSRF via URL Userinfo Confusion
+
+## Challenge Information
+
+| Field              | Value                                                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| **CTF name**       | ITC Blida                                                                                                    |
+| **Challenge name** | Anabasis                                                                                                     |
+| **Category**       | Web / SSRF                                                                                                   |
+| **Points**         | 450                                                                                                          |
+| **Description**    | _"Anabasis fetches a remote URL and returns a preview of its contents. Point it at any public web address."_ |
+
+---
+
+## TL;DR
+
+Anabasis is a URL preview service that fetches user-supplied URLs on the server and returns their contents. Although it attempts to block requests to internal resources, the validation logic incorrectly parses URLs containing the `@` (userinfo) syntax. By supplying `http://example.com@127.0.0.1:8081/`, the filter trusts `example.com` while the HTTP client connects to `127.0.0.1:8081`, allowing access to an internal metadata service. After retrieving an authentication token from `/metadata`, I used it to access `/admin/flag` and obtain the flag.
+
+---
+
+## Architecture Overview
+
+Quick rundown before we get into it: you give Anabasis a URL, it fetches it server-side, and it's supposed to block you if you try to reach anything internal. Bypass the block, reach the internal service, get the flag. That's the whole game.
+
+![Anabasis Architecture](/static/images/writeups/anabasis/architecture.png)
+
+Figure 1 – Application architecture.
+
+## Initial Reconnaissance
+
+The page explains itself right away: it's a URL Preview Service — give it a link, it fetches it, shows you what's there. Simple enough. The main endpoint's right there too:
+
+```http
+GET /preview?url=<target>
+```
+
+Two things caught my eye immediately. One, this thing makes server-side HTTP requests — which is basically an SSRF invitation. Two, there's a `/status` endpoint mentioned, and it's phrased in a way that feels less like a real status page and more like the challenge author winking at me.
+
+![Anabasis Architecture](/static/images/writeups/anabasis/home.png)
+Figure 2 – Challenge landing page.
+
+Naturally, I checked it first.
+
+```bash
+curl https://throughfall-anabasis.onrender.com/status
+```
+
+```json
+{
+  "internal_services": [
+    {
+      "endpoint": "http://127.0.0.1:8081/",
+      "name": "metadata"
+    }
+  ],
+  "service": "url-preview"
+}
+```
+
+The response immediately revealed an internal service running on `127.0.0.1:8081` named **metadata**.
+
+Before testing internal resources, I first wanted to verify that the application actually performed server-side requests rather than simply validating or redirecting the supplied URL.
+
+```bash
+curl "https://throughfall-anabasis.onrender.com/preview?url=http://example.com"
+```
+
+```json
+{
+  "body":"<!doctype html>...Example Domain...",
+  "status":200,
+  "url":"http://example.com"
+}
+```
+
+The application successfully retrieved the contents of **Example Domain** and returned them in the response, confirming that it fetched user-supplied URLs on the server.
+
+---
+
+## Identifying the Attack Surface
+
+So now I had two things: user input reaches an HTTP client, and there's a metadata service sitting on `127.0.0.1:8081`. Obvious next move — try to hit localhost directly.
+
+I threw the usual suspects at it: `127.0.0.1`, `localhost`, `::1`, all the classic blocklist-bypass attempts you try on autopilot before your brain even wakes up.
+
+```http
+GET /preview?url=127.0.0.1
+```
+
+which returned:
+
+```json
+{
+  "error": "request blocked: scheme not permitted",
+  "url": "127.0.0.1"
+}
+```
+
+Same result, every time — blocked before the request even left the server. Which told me something useful: this wasn't a lazy blocklist I could just IP-encode my way around. It was a parsing problem. And parsing problems mean the filter and the actual HTTP client might not agree on what "the host" even is. That disagreement is usually where SSRF filters go to die.
+
+## Discovering the Bypass
+
+After a few hours, the organizers finally dropped a hint:
+
+> **Hint:** `@`
+
+Game on.
+
+To be honest, I had absolutely no idea what a lonely `@` was supposed to tell me. It wasn't obvious enough for me to immediately connect it to the challenge.
+
+Since the application was all about fetching URLs, I headed straight to the PortSwigger Web Security Academy and opened the SSRF section. Then came the most advanced research technique of the challenge:
+
+> **Ctrl + F** → `@`
+
+A few seconds later... there it was.
+
+PortSwigger describes a technique known as **URL Userinfo Confusion**, where everything before the `@` is treated as **userinfo** (credentials), while the real destination host is the part after the `@`.
+
+![SSRF PortSwigger](/static/images/writeups/anabasis/SSRF_portswigger.png)
+> **Reference:** https://portswigger.net/web-security/ssrf
+
+If the application's validation only looked at the first host-looking value (`example.com`), while the HTTP client followed the URL specification and connected to the actual host (`127.0.0.1`), then this could be the parser mismatch I was looking for.
+
+## Bypassing the Filter
+
+After finding the `@` hint and reading PortSwigger's explanation of URL userinfo, I decided to test whether the application validated the URL differently from the HTTP client.
+
+I replaced the target with:
+
+```text
+http://example.com@127.0.0.1:8081/
+```
+![exploit](/static/images/writeups/anabasis/exploite.png)
+Figure 3 – Successful bypass.
+
+BOOM , The response revealed two interesting endpoints:
+
+- `/metadata`
+- `/admin/flag`
+
+---
+
+## Exploring the Internal Endpoints
+
+The first endpoint I tested was `/admin/flag`, hoping it would directly return the flag.
+
+![exploit](/static/images/writeups/anabasis/error.png)
+
+Instead of returning the flag, the application indicated that a valid token had to be obtained from `/metadata`.
+
+The next step was clear: investigate the `/metadata` endpoint.
+![exploit](/static/images/writeups/anabasis/metadata.png)
+Figure 4 – Metadata endpoint.
+
+The endpoint returned a token along with a short note explaining that it should be supplied to `/admin/flag` as the `token` query parameter.
+
+Armed with a valid token, all that remained was to revisit the `/admin/flag` endpoint.
+
+I reused the same SSRF payload, this time targeting `/admin/flag` and supplying the token returned by the metadata service.
+
+![exploit](/static/images/writeups/anabasis/flag.png)
+The server accepted the token and returned the flag:
+
+```text
+itc{4_c0v3r_f0r_4_h1gh3r_f0rm}
+```
+
+## Why the Bypass Works
+
+![exploit](/static/images/writeups/anabasis/explain.png)
+
+In short: the filter read `example.com` and shrugged. The HTTP client read the full URL and connected straight to `127.0.0.1:8081`. Two parsers, two different opinions on who the host actually was — and the one making the real network connection wasn't the one doing the security check.
+
+## Key Takeaways
+
+Fun one. Classic SSRF at its core, but the userinfo trick is the kind of thing that's obvious the second someone points it out and invisible the whole time you're staring at the challenge. Worth filing away for next time a filter looks a little too sure of itself.
+
+This challenge demonstrates how a seemingly small parsing inconsistency can completely bypass an SSRF filter. The application validated the user-supplied URL differently from the HTTP client that ultimately made the request, allowing an internal service to be reached through the `userinfo@host` syntax.
+
+In real-world applications, similar vulnerabilities have affected URL preview services, webhook testers, screenshot generators, and cloud applications that fetch user-controlled URLs. A successful SSRF can expose internal services, metadata endpoints, or administrative interfaces that should never be reachable from the Internet.
+
+To prevent this class of vulnerability:
+
+- Parse and validate URLs using the same library that performs the request.
+- Reject or sanitize the `userinfo` (`user@host`) component if it is not required.
+- Validate the final resolved IP address instead of relying on string matching or IP denylists.
+- Avoid exposing internal infrastructure details through public endpoints such as `/status`.
+
+## References
+
+- PortSwigger — Server-Side Request Forgery (SSRF)
+- RFC 3986 — Uniform Resource Identifier (URI): Generic Syntax
