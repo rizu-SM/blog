@@ -67,7 +67,7 @@ export default function PostLayout({ content, authorDetails, next, prev, childre
           <PostEngagement slug={slug} title={title} />
         </div>
 
-        <div className="mt-8 grid gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
+        <div className="mt-8 grid min-w-0 gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
           <aside className="space-y-8 xl:sticky xl:top-32 xl:self-start">
             <div className="border-l border-[var(--color-border)] pl-5">
               <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-[var(--color-muted)]">
@@ -158,9 +158,9 @@ export default function PostLayout({ content, authorDetails, next, prev, childre
             )}
           </aside>
 
-          <div className="space-y-6">
-            <div className="animate-fade-up animate-delay-150 border-b border-[var(--color-border)] pb-10">
-              <div className="prose max-w-none text-base dark:prose-invert sm:prose-lg">
+          <div className="min-w-0 space-y-6">
+            <div className="animate-fade-up animate-delay-150 min-w-0 border-b border-[var(--color-border)] pb-10">
+              <div className="prose max-w-none min-w-0 overflow-x-hidden text-base dark:prose-invert sm:prose-lg">
                 {children}
               </div>
             </div>

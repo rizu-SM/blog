@@ -408,6 +408,8 @@ input:-webkit-autofill:focus {
 
   .prose {
     color: var(--color-muted-strong);
+    min-width: 0;
+    max-width: 100%;
   }
 
   .prose :where(h1, h2, h3, h4):not(:where([class~='not-prose'] *)) {

@@ -12,5 +12,14 @@ export const components: MDXComponents = {
   img: BlogImage as React.ComponentType<React.ImgHTMLAttributes<HTMLImageElement>>,
   TOCInline,
   a: CustomLink,
-  pre: Pre,
+  pre: ({ children, ...rest }: React.ComponentPropsWithoutRef<'pre'>) => (
+    <div className="overflow-x-auto min-w-0 max-w-full">
+      <Pre {...rest}>{children}</Pre>
+    </div>
+  ),
+  table: ({ children }) => (
+    <div className="overflow-x-auto min-w-0 max-w-full">
+      <table>{children}</table>
+    </div>
+  ),
 }

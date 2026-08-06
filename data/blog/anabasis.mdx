@@ -76,9 +76,9 @@ curl "https://throughfall-anabasis.onrender.com/preview?url=http://example.com"
 
 ```json
 {
-  "body":"<!doctype html>...Example Domain...",
-  "status":200,
-  "url":"http://example.com"
+  "body": "<!doctype html>...Example Domain...",
+  "status": 200,
+  "url": "http://example.com"
 }
 ```
 
@@ -126,6 +126,7 @@ A few seconds later... there it was.
 PortSwigger describes a technique known as **URL Userinfo Confusion**, where everything before the `@` is treated as **userinfo** (credentials), while the real destination host is the part after the `@`.
 
 ![SSRF PortSwigger](/static/images/writeups/anabasis/SSRF_portswigger.png)
+
 > **Reference:** https://portswigger.net/web-security/ssrf
 
 If the application's validation only looked at the first host-looking value (`example.com`), while the HTTP client followed the URL specification and connected to the actual host (`127.0.0.1`), then this could be the parser mismatch I was looking for.
@@ -141,6 +142,7 @@ I replaced the target with:
 ```text
 http://example.com@127.0.0.1:8081/
 ```
+
 ![exploit](/static/images/writeups/anabasis/exploite.png)
 Figure 3 – Successful bypass.
 
