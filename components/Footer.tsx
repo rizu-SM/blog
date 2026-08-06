@@ -10,13 +10,13 @@ export default function Footer() {
         <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
           <div className="max-w-xl">
             <p className="text-[0.68rem] font-semibold uppercase tracking-[0.24em] text-[var(--color-accent-strong)]">
-              Engineering journal
+              Security Journal
             </p>
             <h2 className="mt-3 font-serif text-3xl leading-[0.98] tracking-[-0.04em] text-[var(--color-fg)] sm:text-[2.2rem]">
-              Case studies and software notes for production-minded teams.
+              Exploring vulnerabilities, one writeup at a time.
             </h2>
             <p className="mt-3 text-sm leading-7 text-[var(--color-muted)] sm:text-base">
-              Architecture, delivery, and enterprise engineering.
+              Web security, CTF writeups and practical research.
             </p>
           </div>
 

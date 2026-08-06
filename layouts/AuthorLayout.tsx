@@ -55,13 +55,13 @@ export default function AuthorLayout({ children, content }: Props) {
 
             <div>
               <h1 className="section-title max-w-4xl">
-                Engineering systems that stay useful after launch.
+                Learning, breaking, and building secure systems.
               </h1>
+
               <p className="section-copy mt-5 max-w-3xl">
-                I work across architecture, product delivery, and implementation with a strong bias
-                toward maintainable systems. The through-line is usually the same: understand the
-                business pressure, design a practical path forward, and ship software that teams can
-                confidently keep evolving.
+                This blog is where I document CTF writeups, security research, and practical notes
+                from my journey in web security and software engineering. The goal is simple:
+                understand how things break, why they break, and how to build them better.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <a href={`mailto:${email}`} className="premium-button">

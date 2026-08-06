@@ -87,12 +87,12 @@ export default function PostLayout({ content, authorDetails, next, prev, childre
                     )}
                     <div>
                       <p className="font-semibold text-[var(--color-fg)]">{author.name}</p>
-                      {author.linkedin && (
+                      {author.github && (
                         <Link
-                          href={author.linkedin}
+                          href={author.github}
                           className="text-sm text-[var(--color-muted)] hover:text-[var(--color-accent-strong)]"
                         >
-                          {author.linkedin.replace('https://www.linkedin.com/in/', '@')}
+                          {author.github.replace('https://github.com/', '@')}
                         </Link>
                       )}
                     </div>

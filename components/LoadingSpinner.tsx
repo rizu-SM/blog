@@ -11,7 +11,7 @@ const LoadingSpinner = () => {
             </div>
             <div className="min-w-0">
               <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-[var(--color-accent-strong)]">
-                Engineering journal
+                Security Journal
               </p>
               <p className="mt-1 text-sm font-medium text-[var(--color-fg)]">
                 Preparing the next entry.
