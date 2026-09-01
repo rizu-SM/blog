@@ -35,6 +35,7 @@ interface LayoutProps {
 
 export default function PostLayout({ content, authorDetails, next, prev, children }: LayoutProps) {
   const { slug, createDate, title, tags, toc } = content
+  const visibleToc = toc?.filter((item) => item.depth <= 2) ?? []
 
   return (
     <SectionContainer>
@@ -101,14 +102,14 @@ export default function PostLayout({ content, authorDetails, next, prev, childre
               </ul>
             </div>
 
-            {toc && toc.length > 0 && (
+            {visibleToc.length > 0 && (
               <div className="border-l border-[var(--color-border)] pl-5">
                 <p className="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-[var(--color-muted)]">
                   On this page
                 </p>
                 <ul className="mt-5 space-y-2">
-                  {toc.map((item) => (
-                    <li key={item.url} className={item.depth > 2 ? 'ml-3' : ''}>
+                  {visibleToc.map((item) => (
+                    <li key={item.url}>
                       <Link
                         href={item.url}
                         className="block text-sm leading-7 text-[var(--color-muted)] hover:text-[var(--color-accent-strong)]"

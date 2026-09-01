@@ -1,0 +1,324 @@
+---
+title: 'Canary — DNS Rebinding to AWS Credentials'
+description: 'Breaking down a three-phase DNS rebinding chain that turns a browser-based URL sandbox into an AWS credential leak.'
+date: '2026-08-31'
+category: 'Web'
+ctf: 'Kaspersky CTF 2026'
+points: 443
+difficulty: 'Hard'
+tags:
+  - Web
+  - SSRF
+  - DNS Rebinding
+  - Cloud
+---
+
+# Canary — DNS Rebinding to AWS Credentials
+
+| Field          | Value                      |
+| -------------- | -------------------------- |
+| **CTF**        | Kaspersky CTF 2026         |
+| **Challenge**  | Canary                     |
+| **Category**   | Web / SSRF / DNS Rebinding |
+| **Points**     | 443                        |
+| **Difficulty** | Hard                       |
+
+> **Note:** I didn't solve this challenge myself. This writeup is a breakdown of an interesting solution, written mainly as a learning resource and personal technical note.
+
+## TL;DR
+
+**Canary** is a URL sandbox that analyzes attacker-controlled URLs inside a real Chrome browser. The exploit doesn't rely on a traditional server-side SSRF. The critical steps are driven by attacker-controlled JavaScript running inside the sandboxed browser, combined with DNS rebinding and server-side misconfigurations.
+
+```text
+attacker page + trusted click
+        → same-origin popup
+        → DNS rebind #1: public IP → 127.0.0.1
+        → Canary's own loopback service (accepts arbitrary Host)
+        → same-origin JS execution
+        → HostCache eviction
+        → DNS rebind #2: 127.0.0.1 → 169.254.169.254 (AWS IMDS)
+        → IMDSv2 token flow → IAM role credentials
+        → S3 reports/ prefix
+        → flag
+```
+
+![Canary Attack Chain Overview](/static/images/writeups/canary/overview.png)
+*Figure 1 — Full attack chain: public server → loopback → AWS metadata → S3.*
+
+If you already know DNS rebinding, same-origin policy, and IMDSv2 cold, skip to [Why One DNS Rebind Isn't Enough](#why-one-dns-rebind-isnt-enough). If any of those are fuzzy, the primer below makes everything after it click.
+
+---
+
+## Understanding Canary
+
+### The Three Concepts Behind the Exploit
+
+**DNS rebinding** abuses the fact that a hostname and an IP address are separate things. A browser may resolve `attacker.example → 2.27.58.16` on the first lookup, then later get `attacker.example → 127.0.0.1` on a fresh one. The hostname hasn't changed — the destination has. This matters because browsers trust the *hostname* for their origin security model, independent of what it currently resolves to.
+
+**Same-origin policy** is based on `scheme + hostname + port` — the resolved IP is **not** part of the origin. So `http://attacker.example` stays the same origin whether DNS points it at `2.27.58.16` or `127.0.0.1`. This one fact is the foundation the entire exploit is built on.
+
+**Cloud metadata (IMDS)** is how AWS EC2 instances get credentials. Any process on the instance can ask `http://169.254.169.254/latest/meta-data/...` for the instance's IAM role and get back temporary credentials — no auth beyond "you're running on this box." IMDSv2 requires a `PUT` for a session token first, which stops a *blind* request but does nothing to stop actual JavaScript capable of performing both steps itself.
+
+> One sentence version of the whole exploit: **get JavaScript to run in a context the browser calls "same-origin," while that context's network requests actually land on IMDS — because same-origin was never about IP in the first place.**
+
+---
+
+The application accepts a URL and analyzes it with a real browser — Chrome for Testing 152, driven by Playwright — under several restrictions:
+
+- Only `http://` / `https://` URLs are accepted; URL-embedded credentials are rejected
+- A login form is detected automatically and filled with canary credentials
+- The analyzer performs a **real Playwright click** on submit
+- Caps: 2,048 network requests, 256 reported hostnames, two popups, 75-second observation window, CPU throttling enabled
+
+The real click matters more than it looks. Browsers gate `window.open()` behind genuine user activation — a script can't pop a window whenever it wants. By faithfully imitating a human clicking "submit" (the whole point of a good analyzer), Canary hands the attacker page exactly the gesture it needs to open a second, fully-scriptable browsing context.
+
+---
+
+## The DNS Rebinding Attack
+
+### The First Vulnerability: Arbitrary Host Header
+
+Canary validates `Host` on every route — except one. The root route is handled *before* that check:
+
+```ts
+if (request.method === "GET" && path === "/") {
+  send(response, 200, HOME_HTML, "text/html; charset=utf-8");
+  return;
+}
+
+if (hostName(request.headers.host) !== canonicalHost) {
+  send(response, 421, "Misdirected Request\n");
+  return;
+}
+```
+
+So `GET /` with `Host: anything.example` still returns the real Canary homepage. There's also no `Cross-Origin-Opener-Policy` header set.
+
+> Neither issue looks catastrophic alone — worst case, someone reaches your homepage from a weird hostname. Together with DNS rebinding, though, they're the foothold the rest of the attack stands on: the missing `Host` check is what makes a rebound loopback connection keep serving real, scriptable content instead of an error.
+
+---
+
+### Why One DNS Rebind Isn't Enough
+
+**Before reading on:** why not just point DNS straight at `169.254.169.254` and fetch metadata directly?
+
+**Problem 1 — a blind request can't do IMDSv2's handshake.** It requires a `PUT /latest/api/token` first; a plain redirected `fetch()` triggered by DNS alone still needs *code* to run that two-step flow.
+
+**Problem 2 — Chrome doesn't fall back between DNS answers.** Return both `127.0.0.1` and `169.254.169.254` as A records and let the browser pick? Chrome pins whichever address it connects to first, and an HTTP `404`/`421` still counts as a successful connection — there's no "try the next IP" behavior to lean on.
+
+So the exploit needs **live script execution** (solves problem 1) plus **real, separately-timed DNS lookups instead of fallback** (solves problem 2):
+
+```text
+2.27.58.16  →  127.0.0.1  →  169.254.169.254
+ (public)      (loopback)        (IMDS)
+```
+
+![DNS Rebinding Timeline](/static/images/writeups/canary/dns-phases.png)
+*Figure 2 — The three DNS phases and what each one unlocks.*
+
+> A DNS rebinding attack isn't necessarily a single flip. Sometimes you need to move through several network contexts before the final target becomes reachable *and* useful.
+
+---
+
+### Controlling DNS Without Owning a Domain
+
+The exploit uses `nsrecord.net`'s free delegation to get an authoritative nameserver for subdomains like `anything.deep.2-27-58-16.handoff.nsrecord.net`. A tempting first design is a simple query counter — query 1 → public IP, query 2 → localhost, query 3 → IMDS — but Chrome's initial resolution arrives as **duplicate A queries from different recursive resolvers**, desyncing any counter almost immediately.
+
+Instead the nameserver tracks **elapsed time per hostname**:
+
+```python
+def address_for(name):
+    now = monotonic()
+    first_seen, bootstrap_seen = phases.get(name, (now, None))
+    if now - first_seen < 55:
+        answer = "2.27.58.16"
+    elif bootstrap_seen is None:
+        bootstrap_seen = now
+        answer = "127.0.0.1"
+    elif now - bootstrap_seen < 2:
+        answer = "127.0.0.1"
+    else:
+        answer = "169.254.169.254"
+    phases[name] = (first_seen, bootstrap_seen)
+    return answer
+```
+
+TTL is kept at `1`, so Chrome is pushed toward fresh lookups instead of relying on a cached answer. Each hostname carries its own independent state machine.
+
+---
+
+## Getting Same-Origin JavaScript
+
+### Establishing a Local Same-Origin Realm
+
+The first DNS resolution points to the attacker's public server. The attacker page opens a popup on `about:blank`, and roughly 61 seconds later navigates it to `location.origin + '/?whonow_boot=...'` — same scheme, hostname, and port as the opener. A fresh DNS lookup returns `127.0.0.1`.
+
+Loopback:80 inside the container is Canary itself, and because the root route ignores `Host`, it still returns the real `Canary URL Sandbox` page. Same-origin is scheme + hostname + port, so the popup is *still same-origin* with the opener even though its network connection has moved to loopback.
+
+![Same-Origin Realm Pivot](/static/images/writeups/canary/same-origin-pivot.png)
+*Figure 3 — The hostname stays the same even though its resolved address has changed.*
+
+The opener polls `popup.document`, spots the sandbox markup, and runs `popup.eval(...)` into it. This is the critical pivot: attacker JavaScript is now executing in a context whose network position is local.
+
+**Why the local pivot matters:** the attacker's original public page can't simply reach `169.254.169.254` — Chrome's private-network-access protections block that. But code executing *from* this rebound context is treated differently by the browser's networking model, which is exactly what makes IMDS reachable next.
+
+```text
+Public attacker context  →(DNS rebind)→  Local Canary context  →(same-origin JS)→  IMDS
+```
+
+---
+
+### Forcing Chrome to Perform Another DNS Lookup
+
+The analyzer only runs for 75 seconds, so waiting for the DNS cache to naturally expire is too slow. Chrome's `HostCache` holds roughly 1,000 entries — the popup floods it with junk lookups to evict the target hostname:
+
+```js
+for (let base = 0; base < 1050; base += 100) {
+  const batch = Array.from({length: Math.min(100, 1050 - base)}, (_, i) => {
+    const n = base + i;
+    return fetch(`http://fill-${n}-${seed}.${seed}.2-27-58-16.handoff.nsrecord.net/`, {
+      mode: 'no-cors', cache: 'no-store', credentials: 'omit'
+    }).catch(() => {});
+  });
+  await Promise.allSettled(batch);
+}
+```
+
+1,050 unique hostnames, batches of 100, staying under the 2,048-request cap. They also need to land in the same cache partition as the target (Chrome partitions DNS by Network Anonymization Key) — since all requests share the original top-level site, they do. Measured eviction: 4.9s isolated, 14–16s under production load.
+
+**The final rebind:** the next request for the original hostname now needs a fresh lookup. More than two seconds have passed since the loopback phase — the nameserver's last branch fires, and DNS now answers `169.254.169.254`. The hostname is unchanged, the JavaScript is still same-origin, and only the underlying network destination has moved.
+
+---
+
+## Reaching AWS IMDS
+
+### Running IMDSv2 From JavaScript
+
+```js
+const token = (await fetch('/latest/api/token', {
+  method: 'PUT',
+  cache: 'no-store',
+  credentials: 'omit',
+  headers: {'X-aws-ec2-metadata-token-ttl-seconds': '21600'}
+})).text();
+```
+
+Token → role name (`CanaryHost-canary-prod-01-4e4ea99f`) → temporary credentials, all shipped out via `postMessage` to the opener, then forwarded to a collector.
+
+Measured timeline:
+
+```text
+t=0.0s    initial DNS  → public server
+t≈61.0s   popup DNS    → 127.0.0.1
+t≈61.1s   opener injects JS into same-origin popup
+t≈75.4s   cache eviction complete; DNS → IMDS
+          token=200, role=200, credentials=200
+```
+
+Right up against the 75-second window — a budgeted exploit, not a lucky one.
+
+---
+
+## Getting the Flag
+
+### From AWS Credentials to the Flag
+
+The stolen role denies bucket listing and arbitrary prefixes, but permits `ListObjectsV2(Prefix="reports/")` and `GetObject` on `reports/*` — broader than the app needs, since it only ever touches `reports/jobs/<jobId>/report.json`. Listing turns up `reports/golden/reported-message.eml`, which holds the flag:
+
+```text
+kaspersky{5688e9f664a7fa9bce6bbe8414ee6423}
+```
+
+---
+
+### The Complete Exploit Chain
+
+```text
+1. Attacker submits malicious URL
+2. Canary opens it in real Chrome
+3. Analyzer performs trusted form click → user activation
+4. Attacker page opens popup on about:blank
+5. DNS resolves attacker hostname → 2.27.58.16
+6. Popup navigates to same hostname
+7. DNS resolves → 127.0.0.1
+8. Canary's GET / accepts arbitrary Host
+9. Popup remains same-origin with opener
+10. Opener injects JavaScript via popup.eval
+11. 1,050 unique hostnames evict the HostCache entry
+12. DNS resolves again → 169.254.169.254
+13. JavaScript performs the IMDSv2 token flow
+14. IAM credentials are obtained
+15. S3 reports/ prefix is enumerated
+16. reports/golden/reported-message.eml is read
+17. Flag
+```
+
+---
+
+## Key Takeaways
+
+### What Made This Challenge Interesting
+
+No single vulnerability here is enough on its own. The compromise depends on every one of these lining up:
+
+| Weakness | What it provides |
+|---|---|
+| DNS rebinding | Changes the network destination |
+| Real browser execution | Provides JavaScript and browser primitives |
+| Trusted click | Enables popup creation |
+| Missing Host validation | Serves Canary HTML under an attacker hostname |
+| Missing COOP | Preserves the opener/popup relationship |
+| Same-origin semantics | Lets JavaScript control the rebound context |
+| HostCache behavior | Forces another DNS resolution on demand |
+| IMDS reachable from sandbox | Exposes cloud metadata at all |
+| IMDSv2 | Still completable from live JavaScript |
+| Over-permissive IAM | Turns credentials into real S3 access |
+
+Remove any one link and the chain collapses — that's what makes this more interesting than a plain SSRF.
+
+---
+
+### How I Would Look for This in a Real Assessment
+
+You don't need to reproduce the full exploit to spot the risk. Testing a service that renders or analyzes attacker-controlled URLs, check these first:
+
+**Is it a real browser?** Look for Playwright, Puppeteer, Selenium, Chrome, or Firefox on the backend. A real browser gives an attacker far more than a server-side HTTP request — JavaScript, popups, redirects, same-origin behavior, browser caching, and DNS behavior all become part of the attack surface.
+
+**Is the destination validated once, or on every connection?** The dangerous pattern is: resolve hostname → check IP → allow the URL → a *later* connection performs its own fresh DNS lookup. That gap between the check and the actual connection is where DNS rebinding lives.
+
+**Does every route validate `Host`?** Don't just check API endpoints — check `/`, `/health`, `/static/*`, `/robots.txt`, `/error`. A forgotten route that returns HTML under an arbitrary `Host` header can become a powerful primitive, as it did here.
+
+**Is COOP configured?** Check for `Cross-Origin-Opener-Policy: same-origin`. Missing isolation makes popup-based pivots significantly easier.
+
+**Can the browser sandbox reach cloud metadata?** From a security standpoint, browser sandboxes shouldn't have network access to `169.254.169.254` or equivalent — this is an infrastructure boundary, not just an application-level check.
+
+**What can the IAM role actually access?** If metadata credentials are compromised, compare the attached policy's scope (`reports/*`) against what the application actually needs (`reports/jobs/*`). The gap is your blast radius.
+
+---
+
+### Root Causes
+
+1. DNS destinations were never revalidated after the initial check.
+2. The root route accepted an arbitrary `Host` header.
+3. The browser sandbox could reach local and cloud metadata services.
+4. The opener/popup relationship wasn't isolated with COOP.
+5. The analyzer's request and time budget was generous enough to fit the full chain.
+6. The browser shared network access with the host EC2 instance.
+7. The instance role had broader S3 permissions than the application needed.
+
+### Recommended Defenses
+
+- **Revalidate DNS destinations on every connection**, not just the first — reject private, loopback, and link-local addresses at connection time, not string-match time.
+- **Validate `Host` before route handling**, on every route, with no exceptions for `/`.
+- **Isolate browser sandboxes** in a network namespace with no path to internal infrastructure.
+- **Block IMDS from browser containers** at the network layer if the browser never legitimately needs it.
+- **Use dedicated, minimal credentials** for the sandbox instead of inheriting the host's IAM role.
+- **Minimize IAM permissions** to the exact prefix in use (`reports/jobs/*`, not `reports/*`) — the smaller the boundary, the smaller the blast radius of a leak.
+
+---
+
+### Final Takeaway
+
+The most interesting part of this challenge isn't the final S3 read — it's the chain required to get there. A browser-based URL analyzer looks like a simple SSRF target, but once a real browser is involved, the attack surface expands through URL validation, DNS, browser networking, same-origin policy, popups, browser cache, private network access, cloud metadata, IAM, and finally S3. Every boundary in that chain has to hold — cross even one, and seemingly harmless primitives compose into a full cloud credential compromise.
+
+> **References:** Chrome HostCache / Private Network Access docs · AWS IMDSv2 documentation · nsrecord.net delegated DNS
